@@ -63,6 +63,7 @@ jobs:
       - name: Initialize and Build Android APK
         run: |
           npm run tauri -- android init --ci
+          cp scripts/android/MainActivity.kt src-tauri/gen/android/app/src/main/java/com/guiyu/losslesscroppro/MainActivity.kt
           npm run tauri -- android build --apk --target aarch64
 
       - name: Sign Release APK for direct install
