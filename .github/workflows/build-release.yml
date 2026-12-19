@@ -64,6 +64,8 @@ jobs:
         run: |
           npm run tauri -- android init --ci
           cp scripts/android/MainActivity.kt src-tauri/gen/android/app/src/main/java/com/guiyu/losslesscroppro/MainActivity.kt
+          rm -f src-tauri/gen/android/app/src/main/res/drawable/ic_launcher_background.xml src-tauri/gen/android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
+          cp -R scripts/android/res/* src-tauri/gen/android/app/src/main/res/
           npm run tauri -- android build --apk --target aarch64
 
       - name: Sign Release APK for direct install
