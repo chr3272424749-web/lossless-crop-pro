@@ -1,4 +1,4 @@
-name: Build Windows Installer (v3.0.2)
+name: Build Windows & Android Installers v3.0.3
 
 on:
   workflow_dispatch:
@@ -6,18 +6,16 @@ on:
     branches:
       - main
 
-permissions:
-  contents: write
-
 jobs:
   build-windows:
+    if: github.event_name == 'push'
     runs-on: windows-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unpack source archive
+      - name: Unpack source archive if present
         shell: bash
         run: |
           if [ -f lossless-crop-app.zip ]; then
@@ -43,7 +41,7 @@ jobs:
       - name: Upload Windows installers
         uses: actions/upload-artifact@v4
         with:
-          name: LosslessCropPro-Windows-x64-v3.0.2
+          name: LosslessCropPro-Windows-x64
           path: |
             src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
             src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi/*.msi
@@ -56,9 +54,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unpack source archive
+      - name: Unpack source archive if present
         shell: bash
-        run: unzip -o lossless-crop-app.zip
+        run: |
+          if [ -f lossless-crop-app.zip ]; then
+            unzip -o lossless-crop-app.zip
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -67,16 +68,16 @@ jobs:
 
       - name: Prepare package.json and Tauri CLI v2 for Android Gradle
         run: |
-          cat << 'PKG' > package.json
+          cat << 'EOF' > package.json
           {
             "name": "lossless-crop-pro",
-            "version": "3.0.2",
+            "version": "3.0.3",
             "private": true,
             "scripts": {
               "tauri": "tauri"
             }
           }
-          PKG
+          EOF
           npm install --no-audit --no-fund @tauri-apps/cli@2
 
       - name: Setup JDK 17
@@ -96,7 +97,7 @@ jobs:
       - name: Setup Rust stable with Android targets
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi
+          targets: aarch64-linux-android
 
       - name: Initialize and Build Android APK
         run: |
@@ -109,23 +110,28 @@ jobs:
       - name: Sign Release APK for direct install
         run: |
           mkdir -p dist-apk
+          # NOTE: Configure persistent keystore credentials in GitHub Secrets for in-place APK upgrade compatibility.
           keytool -genkey -v -keystore release.keystore -alias losslesscrop \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -storepass losslesscrop123 -keypass losslesscrop123 \
             -dname "CN=LosslessCropPro, OU=Dev, O=LosslessCropPro, L=SH, S=SH, C=CN"
-          RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" -type f | head -n 1)
+          if [ -z "$RAW_APK" ] || [ ! -s "$RAW_APK" ]; then
+            echo "ERROR: Built APK not found or empty" >&2
+            exit 1
+          fi
           "$ANDROID_HOME/build-tools/34.0.0/zipalign" -v -p 4 "$RAW_APK" dist-apk/aligned.apk
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" sign \
             --ks release.keystore \
             --ks-key-alias losslesscrop \
             --ks-pass pass:losslesscrop123 \
             --key-pass pass:losslesscrop123 \
-            --out dist-apk/LosslessCropPro_3.0.2_Android_arm64.apk \
+            --out dist-apk/LosslessCropPro_3.0.3_Android_arm64.apk \
             dist-apk/aligned.apk
           rm -f dist-apk/aligned.apk
 
       - name: Upload signed Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: LosslessCropPro-Android-APK-v3.0.2
-          path: dist-apk/LosslessCropPro_3.0.2_Android_arm64.apk
+          name: LosslessCropPro-Android-APK
+          path: dist-apk/LosslessCropPro_3.0.3_Android_arm64.apk
